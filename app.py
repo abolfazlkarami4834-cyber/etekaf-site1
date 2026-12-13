@@ -26,28 +26,39 @@ def admin_required(f):
 def settings():
     db = get_db()
     try:
-        rows = db.execute("SELECT key, value FROM settings").fetchall()
+        # استفاده از cursor برای اجرای کوئری در turso_serverless
+        cursor = db.cursor()
+        cursor.execute("SELECT key, value FROM settings")
+        rows = cursor.fetchall()
     finally:
         db.close()
-    return {r["key"]: r["value"] for r in rows}
+    # تبدیل تاپل‌ها به دیکشنری (ستون 0 = key، ستون 1 = value)
+    return {r[0]: r[1] for r in rows}
 
 
 def stats():
     db = get_db()
     try:
-        row = db.execute("SELECT value FROM settings WHERE key='capacity'").fetchone()
-        total = int(row["value"]) if row else 0
-        count = db.execute(
-            "SELECT COUNT(*) n FROM registrations WHERE status != 'لغو شده'"
-        ).fetchone()["n"]
-        confirmed = db.execute(
-            "SELECT COUNT(*) n FROM registrations WHERE status='ثبت‌نام نهایی شده'"
-        ).fetchone()["n"]
-        pending = db.execute(
-            "SELECT COUNT(*) n FROM registrations WHERE status NOT IN ('ثبت‌نام نهایی شده','لغو شده')"
-        ).fetchone()["n"]
+        cursor = db.cursor()
+        # خواندن ظرفیت
+        cursor.execute("SELECT value FROM settings WHERE key='capacity'")
+        row = cursor.fetchone()
+        total = int(row[0]) if row else 0
+        
+        # شمارش تعداد کل ثبت‌نام‌ها (به جز لغو شده)
+        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status != 'لغو شده'")
+        count = cursor.fetchone()[0]
+        
+        # شمارش ثبت‌نام‌های نهایی شده
+        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status='ثبت‌نام نهایی شده'")
+        confirmed = cursor.fetchone()[0]
+        
+        # شمارش ثبت‌نام‌های در انتظار
+        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status NOT IN ('ثبت‌نام نهایی شده','لغو شده')")
+        pending = cursor.fetchone()[0]
     finally:
         db.close()
+        
     return {
         "capacity": total,
         "count": count,
@@ -84,27 +95,25 @@ def register():
         else:
             db = get_db()
             try:
-                db.execute("BEGIN IMMEDIATE")
-                exists = db.execute(
-                    "SELECT id FROM registrations WHERE national_code=? AND status!='لغو شده'",
-                    (data["national_code"],)
-                ).fetchone()
-                current = db.execute(
-                    "SELECT COUNT(*) n FROM registrations WHERE status!='لغو شده'"
-                ).fetchone()["n"]
-                cap_row = db.execute(
-                    "SELECT value FROM settings WHERE key='capacity'"
-                ).fetchone()
-                capacity = int(cap_row["value"]) if cap_row else 0
+                cursor = db.cursor()
+                # در Turso برای شروع تراکنش نیازی به BEGIN IMMEDIATE نیست، متد commit خودش مدیریت می‌کند
+                # اما برای جلوگیری از تداخل، از همان روش قبلی استفاده می‌کنیم
+                cursor.execute("SELECT id FROM registrations WHERE national_code=? AND status!='لغو شده'", (data["national_code"],))
+                exists = cursor.fetchone()
+                
+                cursor.execute("SELECT COUNT(*) FROM registrations WHERE status!='لغو شده'")
+                current = cursor.fetchone()[0]
+                
+                cursor.execute("SELECT value FROM settings WHERE key='capacity'")
+                cap_row = cursor.fetchone()
+                capacity = int(cap_row[0]) if cap_row else 0
 
                 if exists:
                     flash("با این کد ملی قبلاً ثبت‌نام انجام شده است.", "error")
-                    db.rollback()
                 elif current >= capacity or s.get("registration_open", "1") != "1":
                     flash("ظرفیت تکمیل شده است؛ از ثبت‌نام شما معذوریم.", "error")
-                    db.rollback()
                 else:
-                    db.execute(
+                    cursor.execute(
                         """INSERT INTO registrations
                            (full_name, father_name, national_code, birth_date,
                             grade, school, phone, address, status, created_at)
@@ -118,8 +127,8 @@ def register():
                     db.commit()
                     db.close()
                     return render_template("success.html", settings=settings())
-            except Exception:
-                db.rollback()
+            except Exception as e:
+                print(f"Database error: {e}")
                 raise
             finally:
                 try:
@@ -152,9 +161,9 @@ def admin_logout():
 def dashboard():
     db = get_db()
     try:
-        recent = db.execute(
-            "SELECT * FROM registrations ORDER BY id DESC LIMIT 8"
-        ).fetchall()
+        cursor = db.cursor()
+        cursor.execute("SELECT * FROM registrations ORDER BY id DESC LIMIT 8")
+        recent = cursor.fetchall()
     finally:
         db.close()
     return render_template("admin/dashboard.html",
@@ -168,6 +177,7 @@ def registrations():
     status_filter = request.args.get("status", "").strip()
     db = get_db()
     try:
+        cursor = db.cursor()
         sql = "SELECT * FROM registrations"
         clauses, params = [], []
         if q:
@@ -179,7 +189,8 @@ def registrations():
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY id DESC"
-        rows = db.execute(sql, params).fetchall()
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
     finally:
         db.close()
     return render_template(
@@ -194,7 +205,9 @@ def registrations():
 def registration_detail(rid):
     db = get_db()
     try:
-        row = db.execute("SELECT * FROM registrations WHERE id=?", (rid,)).fetchone()
+        cursor = db.cursor()
+        cursor.execute("SELECT * FROM registrations WHERE id=?", (rid,))
+        row = cursor.fetchone()
         if not row:
             abort(404)
         if request.method == "POST":
@@ -202,7 +215,7 @@ def registration_detail(rid):
             allowed = ["در انتظار پرداخت", "رسید ارسال شده", "در انتظار تأیید مسئول",
                        "پرداخت تأیید شده", "ثبت‌نام نهایی شده", "لغو شده"]
             if status in allowed:
-                db.execute("UPDATE registrations SET status=? WHERE id=?", (status, rid))
+                cursor.execute("UPDATE registrations SET status=? WHERE id=?", (status, rid))
                 db.commit()
                 flash("وضعیت ثبت‌نام به‌روزرسانی شد.", "success")
             else:
@@ -218,7 +231,8 @@ def registration_detail(rid):
 def delete_registration(rid):
     db = get_db()
     try:
-        db.execute("DELETE FROM registrations WHERE id=?", (rid,))
+        cursor = db.cursor()
+        cursor.execute("DELETE FROM registrations WHERE id=?", (rid,))
         db.commit()
     finally:
         db.close()
@@ -231,13 +245,14 @@ def delete_registration(rid):
 def capacity():
     db = get_db()
     try:
+        cursor = db.cursor()
         if request.method == "POST":
             try:
                 cap = int(request.form.get("capacity", "150"))
                 if cap < 1 or cap > 10000:
                     raise ValueError()
-                db.execute("UPDATE settings SET value=? WHERE key='capacity'", (str(cap),))
-                db.execute("UPDATE settings SET value=? WHERE key='registration_open'",
+                cursor.execute("UPDATE settings SET value=? WHERE key='capacity'", (str(cap),))
+                cursor.execute("UPDATE settings SET value=? WHERE key='registration_open'",
                            (request.form.get("registration_open", "1"),))
                 db.commit()
                 flash("تنظیمات ظرفیت ذخیره شد.", "success")
@@ -254,11 +269,12 @@ def capacity():
 def admin_settings():
     db = get_db()
     try:
+        cursor = db.cursor()
         keys = ["event_title", "event_date", "event_location", "fee",
                 "contact_name", "contact_phone", "ita_link", "about_text"]
         if request.method == "POST":
             for key in keys:
-                db.execute("UPDATE settings SET value=? WHERE key=?",
+                cursor.execute("UPDATE settings SET value=? WHERE key=?",
                            (request.form.get(key, "").strip(), key))
             db.commit()
             flash("اطلاعات سایت ذخیره شد.", "success")

@@ -1,1 +1,38 @@
-{% extends "base.html" %}{% block title %}مدیریت ظرفیت{% endblock %}{% block content %}<div class="admin-layout"><aside class="sidebar"><div class="brand">✦ مدیریت اعتکاف</div><a href="{{ url_for('dashboard') }}">داشبورد</a><a href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a><a class="active" href="{{ url_for('capacity') }}">مدیریت ظرفیت</a><a href="{{ url_for('admin_settings') }}">تنظیمات سایت</a><a href="{{ url_for('admin_logout') }}">خروج</a></aside><main class="admin-main"><h1>مدیریت ظرفیت اعتکاف</h1><div class="admin-stats"><div><span>ظرفیت کل</span><b>{{ stats.capacity }}</b></div><div><span>ثبت‌نام‌ها</span><b>{{ stats.count }}</b></div><div><span>باقی‌مانده</span><b>{{ stats.remaining }}</b></div><div><span>تکمیل ظرفیت</span><b>{{ stats.percent }}٪</b></div></div><div class="admin-panel"><h2>تنظیم ظرفیت</h2><p>ظرفیت اولیه ۱۵۰ نفر است؛ عدد دلخواه را وارد کنید. کاهش ظرفیت باعث حذف ثبت‌نام‌های قبلی نمی‌شود.</p><form method="post" class="settings-form"><label>ظرفیت کل<input type="number" min="1" max="10000" name="capacity" value="{{ settings.capacity }}" required></label><label>وضعیت ثبت‌نام<select name="registration_open"><option value="1" {% if settings.registration_open=='1' %}selected{% endif %}>باز</option><option value="0" {% if settings.registration_open=='0' %}selected{% endif %}>بسته</option></select></label><button class="btn primary">ذخیره ظرفیت و وضعیت</button></form><div class="bar"><span style="width:{{ stats.percent }}%"></span></div><p>{{ stats.count }} ثبت‌نام از {{ stats.capacity }} ظرفیت</p></div></main></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}مدیریت ظرفیت{% endblock %}
+{% block content %}
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="brand">✦ مدیریت اعتکاف</div>
+    <a href="{{ url_for('dashboard') }}">داشبورد</a>
+    <a href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a>
+    <a class="active" href="{{ url_for('capacity') }}">مدیریت ظرفیت</a>
+    <a href="{{ url_for('admin_settings') }}">تنظیمات سایت</a>
+    <form method="post" action="{{ url_for('admin_logout') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="sidebar-logout" type="submit">خروج</button>
+    </form>
+  </aside>
+  <main class="admin-main">
+    <h1>مدیریت ظرفیت اعتکاف</h1>
+    <div class="admin-stats">
+      <div><span>ظرفیت کل</span><b>{{ stats.capacity }}</b></div>
+      <div><span>ثبت‌نام‌ها</span><b>{{ stats.count }}</b></div>
+      <div><span>باقی‌مانده</span><b>{{ stats.remaining }}</b></div>
+      <div><span>تکمیل ظرفیت</span><b>{{ stats.percent }}٪</b></div>
+    </div>
+    <div class="admin-panel">
+      <h2>تنظیم ظرفیت</h2>
+      <p>ظرفیت اولیه ۱۵۰ نفر است؛ عدد دلخواه را وارد کنید. کاهش ظرفیت باعث حذف ثبت‌نام‌های قبلی نمی‌شود.</p>
+      <form method="post" class="settings-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>ظرفیت کل<input type="number" min="1" max="10000" name="capacity" value="{{ settings.capacity }}" required></label>
+        <label>وضعیت ثبت‌نام<select name="registration_open"><option value="1" {% if settings.registration_open=='1' %}selected{% endif %}>باز</option><option value="0" {% if settings.registration_open=='0' %}selected{% endif %}>بسته</option></select></label>
+        <button class="btn primary">ذخیره ظرفیت و وضعیت</button>
+      </form>
+      <div class="bar"><span style="width:{{ stats.percent }}%"></span></div>
+      <p>{{ stats.count }} ثبت‌نام از {{ stats.capacity }} ظرفیت</p>
+    </div>
+  </main>
+</div>
+{% endblock %}

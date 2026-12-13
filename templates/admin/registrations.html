@@ -1,1 +1,38 @@
-{% extends "base.html" %}{% block title %}مدیریت ثبت‌نام‌ها{% endblock %}{% block content %}<div class="admin-layout"><aside class="sidebar"><div class="brand">✦ مدیریت اعتکاف</div><a href="{{ url_for('dashboard') }}">داشبورد</a><a class="active" href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a><a href="{{ url_for('capacity') }}">مدیریت ظرفیت</a><a href="{{ url_for('admin_settings') }}">تنظیمات سایت</a><a href="{{ url_for('admin_logout') }}">خروج</a></aside><main class="admin-main"><div class="admin-top"><h1>مدیریت ثبت‌نام‌ها</h1></div><form class="search" method="get"><input name="q" value="{{ q }}" placeholder="جستجو نام، کد ملی یا شماره تماس"><button class="btn primary">جستجو</button></form><div class="admin-panel"><div class="table-wrap"><table><thead><tr><th>نام و نام خانوادگی</th><th>کد ملی</th><th>پایه</th><th>مدرسه</th><th>شماره تماس</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.full_name }}</td><td>{{ r.national_code }}</td><td>{{ r.grade }}</td><td>{{ r.school }}</td><td>{{ r.phone }}</td><td><span class="status">{{ r.status }}</span></td><td><a href="{{ url_for('registration_detail',rid=r.id) }}">جزئیات</a></td></tr>{% else %}<tr><td colspan="7">موردی پیدا نشد.</td></tr>{% endfor %}</tbody></table></div></div></main></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}مدیریت ثبت‌نام‌ها{% endblock %}
+{% block content %}
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="brand">✦ مدیریت اعتکاف</div>
+    <a href="{{ url_for('dashboard') }}">داشبورد</a>
+    <a class="active" href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a>
+    <a href="{{ url_for('capacity') }}">مدیریت ظرفیت</a>
+    <a href="{{ url_for('admin_settings') }}">تنظیمات سایت</a>
+    <form method="post" action="{{ url_for('admin_logout') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="sidebar-logout" type="submit">خروج</button>
+    </form>
+  </aside>
+  <main class="admin-main">
+    <div class="admin-top"><h1>مدیریت ثبت‌نام‌ها</h1></div>
+    <form class="search" method="get">
+      <input name="q" value="{{ q }}" placeholder="جستجو نام، کد ملی یا شماره تماس">
+      <button class="btn primary">جستجو</button>
+    </form>
+    <div class="admin-panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نام و نام خانوادگی</th><th>کد ملی</th><th>پایه</th><th>مدرسه</th><th>شماره تماس</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+              <tr><td>{{ r.full_name }}</td><td>{{ r.national_code }}</td><td>{{ r.grade }}</td><td>{{ r.school }}</td><td>{{ r.phone }}</td><td><span class="status">{{ r.status }}</span></td><td><a href="{{ url_for('registration_detail', rid=r.id) }}">جزئیات</a></td></tr>
+            {% else %}
+              <tr><td colspan="7">موردی پیدا نشد.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}

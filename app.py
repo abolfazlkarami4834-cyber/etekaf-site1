@@ -1,17 +1,53 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from functools import wraps
 from database import init_db, get_db
-import os, re
+import hmac
+import os
+import re
+import secrets
 from datetime import datetime
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-before-deployment")
-app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
+app.secret_key = os.environ.get("SECRET_KEY")
+if not app.secret_key:
+    raise RuntimeError("SECRET_KEY must be configured.")
 
-ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ChangeMe123!")
+app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+ADMIN_USER = os.environ.get("ADMIN_USER")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
+if not ADMIN_USER or not ADMIN_PASSWORD:
+    raise RuntimeError("ADMIN_USER and ADMIN_PASSWORD must be configured.")
+
+PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
+ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩"
+ASCII_DIGITS = "0123456789"
+DIGIT_TRANSLATION = str.maketrans(
+    PERSIAN_DIGITS + ARABIC_DIGITS,
+    ASCII_DIGITS + ASCII_DIGITS,
+)
 
 init_db()
+
+
+@app.context_processor
+def inject_csrf_token():
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_urlsafe(32)
+    return {"csrf_token": session["_csrf_token"]}
+
+
+@app.before_request
+def validate_csrf_token():
+    if request.method == "POST":
+        expected = session.get("_csrf_token")
+        submitted = request.form.get("_csrf_token", "")
+        if not expected or not hmac.compare_digest(
+            expected.encode("utf-8"), submitted.encode("utf-8")
+        ):
+            abort(400)
 
 
 def admin_required(f):
@@ -23,6 +59,32 @@ def admin_required(f):
     return wrapped
 
 
+def is_valid_national_code(value):
+    if not re.fullmatch(r"[0-9]{10}", value) or len(set(value)) == 1:
+        return False
+    checksum = sum(int(value[index]) * (10 - index) for index in range(9)) % 11
+    expected = checksum if checksum < 2 else 11 - checksum
+    return expected == int(value[-1])
+
+
+def normalize_birth_date(value):
+    value = value.translate(DIGIT_TRANSLATION)
+    match = re.fullmatch(
+        r"(?P<year>1[34][0-9]{2})/(?P<month>0?[1-9]|1[0-2])/"
+        r"(?P<day>0?[1-9]|[12][0-9]|3[01])",
+        value,
+    )
+    if not match:
+        return None
+
+    month = int(match.group("month"))
+    day = int(match.group("day"))
+    max_day = 31 if month <= 6 else 30
+    if day > max_day:
+        return None
+    return f"{match.group('year')}/{month:02d}/{day:02d}"
+
+
 def settings():
     db = get_db()
     try:
@@ -32,30 +94,34 @@ def settings():
         rows = cursor.fetchall()
     finally:
         db.close()
-    # تبدیل تاپل‌ها به دیکشنری (ستون 0 = key، ستون 1 = value)
-    return {r[0]: r[1] for r in rows}
+    # Keep settings as a mapping for template access.
+    return {row["key"]: row["value"] for row in rows}
 
 
 def stats():
     db = get_db()
     try:
         cursor = db.cursor()
-        # خواندن ظرفیت
         cursor.execute("SELECT value FROM settings WHERE key='capacity'")
         row = cursor.fetchone()
-        total = int(row[0]) if row else 0
-        
-        # شمارش تعداد کل ثبت‌نام‌ها (به جز لغو شده)
-        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status != 'لغو شده'")
-        count = cursor.fetchone()[0]
-        
-        # شمارش ثبت‌نام‌های نهایی شده
-        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status='ثبت‌نام نهایی شده'")
-        confirmed = cursor.fetchone()[0]
-        
-        # شمارش ثبت‌نام‌های در انتظار
-        cursor.execute("SELECT COUNT(*) FROM registrations WHERE status NOT IN ('ثبت‌نام نهایی شده','لغو شده')")
-        pending = cursor.fetchone()[0]
+        total = int(row["value"]) if row else 0
+
+        cursor.execute(
+            "SELECT COUNT(*) AS count FROM registrations WHERE status != 'لغو شده'"
+        )
+        count = cursor.fetchone()["count"]
+
+        cursor.execute(
+            "SELECT COUNT(*) AS count FROM registrations "
+            "WHERE status='ثبت‌نام نهایی شده'"
+        )
+        confirmed = cursor.fetchone()["count"]
+
+        cursor.execute(
+            "SELECT COUNT(*) AS count FROM registrations "
+            "WHERE status NOT IN ('ثبت‌نام نهایی شده','لغو شده')"
+        )
+        pending = cursor.fetchone()["count"]
     finally:
         db.close()
         
@@ -76,41 +142,58 @@ def index():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    s, st = settings(), stats()
     if request.method == "POST":
-        if s.get("registration_open", "1") != "1" or st["remaining"] <= 0:
-            flash("ظرفیت تکمیل شده یا ثبت‌نام بسته است.", "error")
-            return redirect(url_for("register"))
-
         data = {k: request.form.get(k, "").strip() for k in
                 ["full_name", "father_name", "national_code", "birth_date",
                  "grade", "school", "phone", "address"]}
+        data["national_code"] = data["national_code"].translate(DIGIT_TRANSLATION)
+        data["phone"] = data["phone"].translate(DIGIT_TRANSLATION)
+        data["birth_date"] = data["birth_date"].translate(DIGIT_TRANSLATION)
+        birth_date = normalize_birth_date(data["birth_date"])
 
         if any(not v for v in data.values()):
             flash("لطفاً همه فیلدها را تکمیل کنید.", "error")
-        elif not re.fullmatch(r"\d{10}", data["national_code"]):
-            flash("کد ملی باید ۱۰ رقم باشد.", "error")
-        elif not re.fullmatch(r"09\d{9}", data["phone"]):
+        elif not is_valid_national_code(data["national_code"]):
+            flash("کد ملی واردشده معتبر نیست.", "error")
+        elif not re.fullmatch(r"09[0-9]{9}", data["phone"]):
             flash("شماره تماس باید با 09 شروع شده و ۱۱ رقم باشد.", "error")
+        elif not birth_date:
+            flash("تاریخ تولد را به‌صورت سال/ماه/روز شمسی وارد کنید.", "error")
         else:
+            data["birth_date"] = birth_date
             db = get_db()
             try:
                 cursor = db.cursor()
-                # در Turso برای شروع تراکنش نیازی به BEGIN IMMEDIATE نیست، متد commit خودش مدیریت می‌کند
-                # اما برای جلوگیری از تداخل، از همان روش قبلی استفاده می‌کنیم
-                cursor.execute("SELECT id FROM registrations WHERE national_code=? AND status!='لغو شده'", (data["national_code"],))
-                exists = cursor.fetchone()
-                
-                cursor.execute("SELECT COUNT(*) FROM registrations WHERE status!='لغو شده'")
-                current = cursor.fetchone()[0]
-                
+                cursor.execute("BEGIN IMMEDIATE")
+                cursor.execute(
+                    "SELECT value FROM settings WHERE key='registration_open'"
+                )
+                open_row = cursor.fetchone()
                 cursor.execute("SELECT value FROM settings WHERE key='capacity'")
                 cap_row = cursor.fetchone()
-                capacity = int(cap_row[0]) if cap_row else 0
+                capacity = int(cap_row["value"]) if cap_row else 0
+
+                cursor.execute("SELECT id FROM registrations WHERE national_code=? AND status!='لغو شده'", (data["national_code"],))
+                exists = cursor.fetchone()
+
+                cursor.execute(
+                    "SELECT COUNT(*) AS count FROM registrations "
+                    "WHERE status!='لغو شده'"
+                )
+                current = cursor.fetchone()["count"]
+                cursor.execute("SELECT key, value FROM settings")
+                success_settings = {
+                    row["key"]: row["value"] for row in cursor.fetchall()
+                }
 
                 if exists:
+                    db.rollback()
                     flash("با این کد ملی قبلاً ثبت‌نام انجام شده است.", "error")
-                elif current >= capacity or s.get("registration_open", "1") != "1":
+                elif not open_row or open_row["value"] != "1":
+                    db.rollback()
+                    flash("ثبت‌نام در حال حاضر بسته است.", "error")
+                elif current >= capacity:
+                    db.rollback()
                     flash("ظرفیت تکمیل شده است؛ از ثبت‌نام شما معذوریم.", "error")
                 else:
                     cursor.execute(
@@ -125,32 +208,37 @@ def register():
                          datetime.now().strftime("%Y-%m-%d %H:%M"))
                     )
                     db.commit()
-                    db.close()
-                    return render_template("success.html", settings=settings())
-            except Exception as e:
-                print(f"Database error: {e}")
+                    return render_template("success.html", settings=success_settings)
+            except Exception:
+                db.rollback()
                 raise
             finally:
-                try:
-                    db.close()
-                except Exception:
-                    pass
+                db.close()
         return redirect(url_for("register"))
-    return render_template("register.html", settings=s, stats=st)
+    return render_template("register.html", settings=settings(), stats=stats())
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
         submitted_password = request.form.get("password", "")
-        if request.form.get("username") == ADMIN_USER and submitted_password == ADMIN_PASSWORD:
+        submitted_username = request.form.get("username", "")
+        if (
+            hmac.compare_digest(
+                submitted_username.encode("utf-8"), ADMIN_USER.encode("utf-8")
+            )
+            and hmac.compare_digest(
+                submitted_password.encode("utf-8"), ADMIN_PASSWORD.encode("utf-8")
+            )
+        ):
+            session.clear()
             session["admin"] = True
             return redirect(url_for("dashboard"))
         flash("نام کاربری یا رمز عبور اشتباه است.", "error")
     return render_template("admin/login.html", settings=settings())
 
 
-@app.route("/admin/logout")
+@app.route("/admin/logout", methods=["POST"])
 def admin_logout():
     session.clear()
     return redirect(url_for("admin_login"))
@@ -232,11 +320,16 @@ def delete_registration(rid):
     db = get_db()
     try:
         cursor = db.cursor()
-        cursor.execute("DELETE FROM registrations WHERE id=?", (rid,))
+        cursor.execute(
+            "UPDATE registrations SET status='لغو شده' WHERE id=?",
+            (rid,),
+        )
+        if cursor.rowcount == 0:
+            abort(404)
         db.commit()
     finally:
         db.close()
-    flash("ثبت‌نام حذف شد و ظرفیت دوباره محاسبه شد.", "success")
+    flash("ثبت‌نام لغو شد و ظرفیت دوباره محاسبه شد.", "success")
     return redirect(url_for("registrations"))
 
 
@@ -248,12 +341,22 @@ def capacity():
         cursor = db.cursor()
         if request.method == "POST":
             try:
-                cap = int(request.form.get("capacity", "150"))
+                cap = int(request.form.get("capacity", ""))
                 if cap < 1 or cap > 10000:
                     raise ValueError()
-                cursor.execute("UPDATE settings SET value=? WHERE key='capacity'", (str(cap),))
-                cursor.execute("UPDATE settings SET value=? WHERE key='registration_open'",
-                           (request.form.get("registration_open", "1"),))
+                registration_open = request.form.get("registration_open")
+                if registration_open not in {"0", "1"}:
+                    raise ValueError()
+                cursor.execute(
+                    "INSERT INTO settings (key, value) VALUES ('capacity', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (str(cap),),
+                )
+                cursor.execute(
+                    "INSERT INTO settings (key, value) VALUES ('registration_open', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (registration_open,),
+                )
                 db.commit()
                 flash("تنظیمات ظرفیت ذخیره شد.", "success")
             except ValueError:
@@ -274,8 +377,11 @@ def admin_settings():
                 "contact_name", "contact_phone", "ita_link", "about_text"]
         if request.method == "POST":
             for key in keys:
-                cursor.execute("UPDATE settings SET value=? WHERE key=?",
-                           (request.form.get(key, "").strip(), key))
+                cursor.execute(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (key, request.form.get(key, "").strip()),
+                )
             db.commit()
             flash("اطلاعات سایت ذخیره شد.", "success")
     finally:

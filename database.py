@@ -8,10 +8,7 @@ def get_db():
     if not url or not token:
         raise RuntimeError("TURSO_DATABASE_URL and TURSO_AUTH_TOKEN must be set")
         
-    conn = turso_serverless.connect(
-        url,
-        auth_token=token
-    )
+    conn = turso_serverless.connect(database=url, auth_token=token)
     conn.row_factory = lambda cursor, row: {col[0]: row[idx] for idx, col in enumerate(cursor.description)}
     return conn
 

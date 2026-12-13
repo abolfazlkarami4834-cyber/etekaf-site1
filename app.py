@@ -36,6 +36,15 @@ def settings():
     return {r[0]: r[1] for r in rows}
 
 
+def rows_as_dicts(cursor, rows):
+    columns = [column[0] for column in cursor.description]
+    return [dict(zip(columns, row)) for row in rows]
+
+
+def row_as_dict(cursor, row):
+    return dict(zip((column[0] for column in cursor.description), row))
+
+
 def stats():
     db = get_db()
     try:
@@ -163,7 +172,7 @@ def dashboard():
     try:
         cursor = db.cursor()
         cursor.execute("SELECT * FROM registrations ORDER BY id DESC LIMIT 8")
-        recent = cursor.fetchall()
+        recent = rows_as_dicts(cursor, cursor.fetchall())
     finally:
         db.close()
     return render_template("admin/dashboard.html",
@@ -190,7 +199,7 @@ def registrations():
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY id DESC"
         cursor.execute(sql, params)
-        rows = cursor.fetchall()
+        rows = rows_as_dicts(cursor, cursor.fetchall())
     finally:
         db.close()
     return render_template(
@@ -210,6 +219,7 @@ def registration_detail(rid):
         row = cursor.fetchone()
         if not row:
             abort(404)
+        row = row_as_dict(cursor, row)
         if request.method == "POST":
             status = request.form.get("status", "در انتظار پرداخت")
             allowed = ["در انتظار پرداخت", "رسید ارسال شده", "در انتظار تأیید مسئول",

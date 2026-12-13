@@ -1,4 +1,4 @@
-{% extends "admin/base.html" %}
+{% extends "base.html" %}
 {% block content %}
 <section class="hero"><div class="hero-bg"></div><div class="hero-copy"><span class="eyebrow">خلوتی برای روح و جان</span><h1>{{ settings.event_title }}<br><em>فرصتی برای شروعی دوباره</em></h1><p>{{ settings.about_text }}</p><div class="hero-actions"><a class="btn primary" href="{{ url_for('register') }}">شروع ثبت‌نام <span>←</span></a><a class="btn ghost" href="#about">بیشتر بدانید</a></div><div class="hero-note">✧ چند روز آرامش، عبادت و حال خوب ✧</div></div><div class="hero-art"><div class="moon">☾</div><div class="quote-card">«دل را به آرامش بسپار<br>و لحظه‌ای با خدا خلوت کن»<small>اعتکاف دخترانه</small></div></div></section>
 <section class="stats-strip"><div><b>{{ stats.capacity }}</b><span>ظرفیت کل</span></div><div><b>{{ stats.count }}</b><span>ثبت‌نام اولیه</span></div><div><b>{{ stats.remaining }}</b><span>ظرفیت باقی‌مانده</span></div><div class="progress"><span style="width:{{ stats.percent }}%"></span><small>{{ stats.percent }}٪ تکمیل ظرفیت</small></div></section>

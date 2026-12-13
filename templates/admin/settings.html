@@ -1,1 +1,34 @@
-{% extends "base.html" %}{% block title %}تنظیمات سایت{% endblock %}{% block content %}<div class="admin-layout"><aside class="sidebar"><div class="brand">✦ مدیریت اعتکاف</div><a href="{{ url_for('dashboard') }}">داشبورد</a><a href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a><a href="{{ url_for('capacity') }}">مدیریت ظرفیت</a><a class="active" href="{{ url_for('admin_settings') }}">تنظیمات سایت</a><a href="{{ url_for('admin_logout') }}">خروج</a></aside><main class="admin-main"><h1>تنظیمات سایت</h1><div class="admin-panel"><form method="post" class="settings-form"><label>عنوان مراسم<input name="event_title" value="{{ settings.event_title }}"></label><label>تاریخ برگزاری<input name="event_date" value="{{ settings.event_date }}"></label><label>مکان برگزاری<input name="event_location" value="{{ settings.event_location }}"></label><label>هزینه ثبت‌نام<input name="fee" value="{{ settings.fee }}"></label><label>نام مسئول<input name="contact_name" value="{{ settings.contact_name }}"></label><label>شماره تماس مسئول<input name="contact_phone" value="{{ settings.contact_phone }}"></label><label>لینک ایتا<input name="ita_link" value="{{ settings.ita_link }}" placeholder="لینک معتبر ایتا (اختیاری)"></label><label class="full">توضیحات مراسم<textarea name="about_text">{{ settings.about_text }}</textarea></label><button class="btn primary">ذخیره تنظیمات</button></form></div></main></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}تنظیمات سایت{% endblock %}
+{% block content %}
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="brand">✦ مدیریت اعتکاف</div>
+    <a href="{{ url_for('dashboard') }}">داشبورد</a>
+    <a href="{{ url_for('registrations') }}">ثبت‌نام‌ها</a>
+    <a href="{{ url_for('capacity') }}">مدیریت ظرفیت</a>
+    <a class="active" href="{{ url_for('admin_settings') }}">تنظیمات سایت</a>
+    <form method="post" action="{{ url_for('admin_logout') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="sidebar-logout" type="submit">خروج</button>
+    </form>
+  </aside>
+  <main class="admin-main">
+    <h1>تنظیمات سایت</h1>
+    <div class="admin-panel">
+      <form method="post" class="settings-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>عنوان مراسم<input name="event_title" value="{{ settings.event_title }}"></label>
+        <label>تاریخ برگزاری<input name="event_date" value="{{ settings.event_date }}"></label>
+        <label>مکان برگزاری<input name="event_location" value="{{ settings.event_location }}"></label>
+        <label>هزینه ثبت‌نام<input name="fee" value="{{ settings.fee }}"></label>
+        <label>نام مسئول<input name="contact_name" value="{{ settings.contact_name }}"></label>
+        <label>شماره تماس مسئول<input name="contact_phone" value="{{ settings.contact_phone }}"></label>
+        <label>لینک ایتا<input name="ita_link" value="{{ settings.ita_link }}" placeholder="لینک معتبر ایتا (اختیاری)"></label>
+        <label class="full">توضیحات مراسم<textarea name="about_text">{{ settings.about_text }}</textarea></label>
+        <button class="btn primary">ذخیره تنظیمات</button>
+      </form>
+    </div>
+  </main>
+</div>
+{% endblock %}

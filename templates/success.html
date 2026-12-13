@@ -1,1 +1,25 @@
-{% extends "base.html" %}{% block content %}<section class="success-page"><div class="success-card"><div class="success-icon">✓</div><span class="eyebrow">ثبت اولیه موفق</span><h1>یک قدم به تجربه‌ای معنوی نزدیک‌تر شدی 🌸</h1><p>اطلاعات شما با موفقیت ثبت شد. برای تکمیل ثبت‌نام، جهت دریافت شماره کارت و مبلغ واریزی با مسئول ثبت‌نام تماس بگیرید و پس از واریز، تصویر رسید را در ایتا ارسال کنید.</p><div class="contact-box"><span>مسئول: {{ settings.contact_name }}</span><strong>{{ settings.contact_phone }}</strong><small>شماره کارت را از همین شماره دریافت کنید.</small></div><a class="btn primary" href="tel:09901606947">تماس با مسئول ثبت‌نام</a>{% if settings.ita_link %}<a class="btn ghost" href="{{ settings.ita_link }}" target="_blank">رفتن به ایتا و ارسال رسید</a>{% else %}<p class="small">برای ارسال رسید در ایتا، با شماره بالا ارتباط بگیرید.</p>{% endif %}<a href="{{ url_for('index') }}">بازگشت به صفحه اصلی</a></div></section>{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<section class="success-page">
+  <div class="success-card">
+    <div class="success-icon">✓</div>
+    <span class="eyebrow">ثبت اولیه موفق</span>
+    <h1>یک قدم به تجربه‌ای معنوی نزدیک‌تر شدی 🌸</h1>
+    <p>اطلاعات شما با موفقیت ثبت شد. برای تکمیل ثبت‌نام، جهت دریافت شماره کارت و مبلغ واریزی با مسئول ثبت‌نام تماس بگیرید و پس از واریز، تصویر رسید را در ایتا ارسال کنید.</p>
+    <div class="contact-box">
+      <span>مسئول: {{ settings.contact_name }}</span>
+      <strong>{{ settings.contact_phone }}</strong>
+      <small>شماره کارت را از همین شماره دریافت کنید.</small>
+    </div>
+    {% if settings.contact_phone %}
+      <a class="btn primary" href="tel:{{ settings.contact_phone }}">تماس با مسئول ثبت‌نام</a>
+    {% endif %}
+    {% if settings.ita_link %}
+      <a class="btn ghost" href="{{ settings.ita_link }}" target="_blank" rel="noopener noreferrer">رفتن به ایتا و ارسال رسید</a>
+    {% else %}
+      <p class="small">برای ارسال رسید در ایتا، با شماره بالا ارتباط بگیرید.</p>
+    {% endif %}
+    <a href="{{ url_for('index') }}">بازگشت به صفحه اصلی</a>
+  </div>
+</section>
+{% endblock %}

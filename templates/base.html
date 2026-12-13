@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}اعتکاف دخترانه{% endblock %}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-icon">✦</span> اعتکاف دخترانه</a>
+    <div class="navlinks">
+      <a href="{{ url_for('index') }}">صفحه اصلی</a>
+      <a href="{{ url_for('index') }}#about">درباره اعتکاف</a>
+      <a href="{{ url_for('index') }}#contact">ارتباط با ما</a>
+      <a class="nav-cta" href="{{ url_for('register') }}">ثبت‌نام</a>
+    </div>
+  </nav>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-wrap">
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+  <footer id="contact">
+    <div><strong>اعتکاف دخترانه</strong><p>خلوتی برای آرامش دل و نزدیکی به خدا</p></div>
+    <div>مسئول ثبت‌نام: {{ settings.contact_name }}<br>تماس: {{ settings.contact_phone }}</div>
+    <a href="{{ url_for('admin_login') }}">ورود مدیر</a>
+  </footer>
+</body>
+</html>

@@ -8,8 +8,12 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-before-deployment")
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
 
-ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ChangeMe123!")
+ADMIN_USER = (
+    os.environ.get("ADMIN_USER")
+    or os.environ.get("ADMIN_USERNAME")
+    or "admin"
+).strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ChangeMe123!").strip()
 
 init_db()
 
@@ -151,8 +155,9 @@ def register():
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
-        submitted_password = request.form.get("password", "")
-        if request.form.get("username") == ADMIN_USER and submitted_password == ADMIN_PASSWORD:
+        submitted_username = request.form.get("username", "").strip()
+        submitted_password = request.form.get("password", "").strip()
+        if submitted_username == ADMIN_USER and submitted_password == ADMIN_PASSWORD:
             session["admin"] = True
             return redirect(url_for("dashboard"))
         flash("نام کاربری یا رمز عبور اشتباه است.", "error")
